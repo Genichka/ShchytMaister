@@ -65,12 +65,15 @@ function runChecks(){
     if(z.k==="group") add("e",`${desig(z.g)} «${z.g.group.name}»: увімкнено ${fmt(z.kw,1)} кВт ≈ ${Math.round(z.kw*1000/230)} А при автоматі ${z.In} А`,`Від приладів, увімкнених разом, автомат вимкнеться. Вимкніть частину (кнопки ● у навантаженні групи) або розділіть групу. «Виправити все» вимкне в тесті найпотужніші.`,{dev:z.g.id});
     if(z.k==="main") add("e",`Увімкнено забагато приладів: ${fmt(z.kw,1)} кВт ≈ ${Math.round(z.kw*1000/230)} А`,`Ввідний ${desig(z.dev)} ${z.dev.rating} витримує ${z.In} А (≈ ${fmt(z.lim,1)} кВт), тож від усіх приладів разом він вимкнеться, а з ним — усі групи. «Виправити все» вимкне в тесті найпотужніші: ${cn}. Інший шлях — ввідний на більший струм (і кабель вводу товщий).`,{dev:z.dev.id});
     if(z.k==="inv") add("e",`Від інвертора: увімкнено ${fmt(z.kw,1)} кВт при номіналі ${fmt(z.lim,1)} кВт`,`Без мережі інвертор вимкнеться від перевантаження. «Виправити все» вимкне в тесті найпотужніші: ${cn}. На резерв залиште лише потрібне — холодильник, котел, світло, роутер, а бойлер чи плиту живіть лише від мережі (до АВР).`); }
-  const multi=b.inputs.length>1, man=v=>{ for(const d of S.devices) if(d.type==="to219"||d.type==="to119"||d.type==="sft232") d.pos=v; }, res=sandbox(()=>{
+  const multi=b.inputs.length>1, MAN=["to219","to119","sft232"], man=v=>{ for(const d of S.devices) if(MAN.includes(d.type)) d.pos=v; },
+    // три вводи (два перемикачі каскадом): лише генератор — перший у II, другий у I; лише інвертор — другий у II
+    manAlt=ix=>{ const sw=S.devices.filter(d=>SWITCH_T.includes(d.type)).sort(byPosD); if(b.inputs.length<3||sw.length<2){ man(2); return; }
+      if(MAN.includes(sw[0].type)) sw[0].pos=ix===1?2:1; if(MAN.includes(sw[1].type)) sw[1].pos=ix===1?1:2; }, res=sandbox(()=>{
     const out={}, was=lc.cut.map(x=>x.l); for(const l of was) l.on=false;   // прогін — без приладів, що не вміщаються (причину вже названо вище)
     man(1); powerUp(); runFor(8); out.err=sbErrors(); out.chatter=S.sim.chatter;
     out.g=G.map(g=>({id:g.id, ok:!!(S.sim.g[g.id]&&S.sim.g[g.id].phase&&S.sim.g[g.id].neutral)}));
     out.trips=S.devices.filter(d=>d.trip).map(d=>desig(d)+": "+d.trip);
-    if(multi){ out.alt=b.inputs.slice(1).map(inp=>{ S.log=[]; man(2); powerUp([inp.id]); runFor(1);
+    if(multi){ out.alt=b.inputs.slice(1).map((inp,i)=>{ S.log=[]; manAlt(i+1); powerUp([inp.id]); runFor(1);
         const fed=G.filter(g=>S.sim.g[g.id]&&S.sim.g[g.id].phase&&S.sim.g[g.id].neutral).map(g=>g.id); runFor(9);
         return {inp, fed, err:sbErrors(), trips:S.devices.filter(d=>d.trip).map(d=>desig(d)+": "+d.trip), g:G.filter(g=>!g.group.nobk&&!(S.sim.g[g.id]&&S.sim.g[g.id].phase&&S.sim.g[g.id].neutral)).map(desig)}; });
       S.log=[]; man(1); powerUp(); runFor(8); S.src[b.inputs[0].id].on=false; man(0); runFor(1); man(2); runFor(9); S.src[b.inputs[0].id].on=true; man(0); runFor(1); man(1); runFor(11);
@@ -82,7 +85,7 @@ function runChecks(){
   for(const e of res.err) add("e","Аварія при подачі напруги",e);
   for(const t of res.trips) add("e","Спрацював захист при ввімкненні",t);
   if(res.chatter) add("e","Схема «дзвенить»","Котушки вмикаються і вимикаються по колу. Перевірте блокувальні контакти.");
-  if(!hasFault&&!res.chatter) add("ok",multi?"Подача напруги на обидва вводи — без аварій":"Подача напруги — без коротких замикань і дисбалансу");
+  if(!hasFault&&!res.chatter) add("ok",multi?(b.inputs.length>2?"Подача напруги на всі три вводи — без аварій":"Подача напруги на обидва вводи — без аварій"):"Подача напруги — без коротких замикань і дисбалансу");
   res.g.forEach((r,i)=>{ if(!r.ok) add("e",`${desig(G[i])} «${G[i].group.name}»: немає живлення`,tbOn()?`Колодка XT2: фаза — з нижньої клеми ${desig(G[i])} на XT2 «${g3(G[i])?"L1":"L"}», нуль — ${["rcbo","qfn","afdd"].includes(G[i].type)?"з нижньої N автомата":"із шини XN1"} на XT2 «N».`:G[i].type==="rcbo"?"Нуль групи береться з нижньої клеми N диф-автомата.":"Фаза — з верхньої клеми або гребінки, нуль — із шини XN1.",{dev:G[i].id}); });
   if(tbOn()) for(const g of G) if(f0(tbK(g,"PE"))!==f0("xpe:0")) add("e",`${desig(g)} «${g.group.name}»: PE лінії не підключено`,"З’єднайте шину PE (XPE1) з клемою XT2 «PE» цієї групи — інакше корпуси приладів без заземлення.",{dev:g.id});
   if(multi){ for(const a of res.alt){ const bad=a.err.length||a.trips.length||a.g.length;

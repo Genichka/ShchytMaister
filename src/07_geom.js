@@ -9,8 +9,8 @@ let LSP={}, SSP={L:7,R:7};
 const laneY = (c,s,i) => { const sp=LSP[c+s]||7; return s==="l" ? devTop(c)-20-sp*i : devBot(c-1)+20+sp*i; };
 const sideX = (side,i) => side==="L" ? 86-(SSP.L||7)*i : 754+(SSP.R||7)*i;
 const SW = {1.5:3,2.5:3.6,4:4.3,6:5,10:6,16:7,25:7.6,35:8.2,50:9};
-function inputX(){ const m={}; let x=120;
-  for(const inp of S.board.inputs){ inp.terms.forEach((t,i)=>{ m[inp.id+":"+t]=x+i*36; }); m[inp.id]=x; x+=inp.terms.length*36+(S.board.inputs.length>1?64:34); } return m; }   // між вводами — місце для підпису
+function inputX(){ const m={}; let x=120; const multi=S.board.inputs.length>1, lw=inp=>(inp.label.length+(inp.inv?30:10))*5.8;   // ширина підпису «Ввід 2 · генератор · ~230 В»
+  for(const inp of S.board.inputs){ inp.terms.forEach((t,i)=>{ m[inp.id+":"+t]=x+i*36; }); m[inp.id]=x; x+=Math.max(inp.terms.length*36+(multi?64:34),multi?lw(inp):0); } return m; }   // між вводами — місце для підпису
 function busRow(){ const b=S.board, n=b.xn, m=b.xt.length, p=b.xpe, cnt=n+m+p, gaps=(m?2:1)*20, bx=b.bx||{};
   let sp=28; if(cnt*sp+gaps>600) sp=(600-gaps)/cnt; const pos={}; let x=bx.xn!=null?bx.xn:124;
   for(let i=0;i<n;i++){ pos["xn:"+i]=x; x+=sp; } x+=20-sp+sp;

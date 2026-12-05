@@ -3,7 +3,7 @@
 const TRL={а:"a",б:"b",в:"v",г:"h",ґ:"g",д:"d",е:"e",є:"ie",ж:"zh",з:"z",и:"y",і:"i",ї:"i",й:"i",к:"k",л:"l",м:"m",н:"n",о:"o",п:"p",р:"r",с:"s",т:"t",у:"u",ф:"f",х:"kh",ц:"ts",ч:"ch",ш:"sh",щ:"shch",ь:"",ю:"iu",я:"ia","’":"","'":""};
 const fileBase = () => [...((S.proj&&S.proj.name)||"shchyt").toLowerCase()].map(c=>TRL[c]??c).join("").replace(/[^a-z0-9-]+/g,"_").replace(/^_+|_+$/g,"")||"shchyt";
 function boardSummary(){ const b=S.board, G0=groupsOf(), mods=S.devices.reduce((a,d)=>a+T[d.type].w,0), mm=px=>Math.round(px/G.MW*17.5);
-  const kind={"1ph":"1 фаза","3ph":"3 фази","2in":"мережа + генератор","2inv":"мережа + інвертор","3inv":"3 фази + інвертор"}[boardKind(b)]||boardKind(b);
+  const kind={"1ph":"1 фаза","3ph":"3 фази","2in":"мережа + генератор","2inv":"мережа + інвертор","3src":"мережа + генератор + інвертор","3inv":"3 фази + інвертор"}[boardKind(b)]||boardKind(b);
   const rows=[["Ввід",kind],["Корпус",`≈ ${mm(812)} × ${mm(enclB()-70)} мм · ${b.rails} рейк${b.rails===1?"а":b.rails<5?"и":""} · зайнято ${mods} з ${SLOTS*b.rails} мод.`],
     ["Модулів",String(S.devices.length)],["Груп (ліній)",G0.length?G0.length+": "+G0.map(g=>`${desig(g)} ${g.rating} «${g.group.name}»`).join(", "):"—"],
     ["Перемичок у щитку",String(S.wires.length)]];

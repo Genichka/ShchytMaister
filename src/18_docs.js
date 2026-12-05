@@ -49,8 +49,9 @@ function symSVG(n,x,y){ const L=(a,b2,c,d2,w)=>`<line x1="${a}" y1="${b2}" x2="$
 
 function sldSVG(){ const M=sldModel(), CW=104, LH=112, X0=128, top=26; let col=0, maxDepth=0;
   const lay=(n,dep)=>{ n.dep=dep; maxDepth=Math.max(maxDepth,dep); if(!n.kids.length){ n.x=X0+col*CW+CW/2; n.col=col++; return; } n.kids.forEach(k=>lay(k,dep+1)); n.x=(n.kids[0].x+n.kids[n.kids.length-1].x)/2; };
-  M.roots.forEach(r=>lay(r,0)); M.orphan.forEach(o=>lay(o,1));
-  const leaves=M.nodes.filter(n=>n.col!==undefined), W=Math.max(640,X0+col*CW+20), Y=n=>top+n.dep*LH, yT=top+(maxDepth+1)*LH+10;
+  const multi=M.roots.length>1;   // кілька вводів: між колонками вводів — місце для підпису, праворуч — запас під підпис останнього вводу
+  M.roots.forEach((r,i)=>{ if(multi&&i) col+=0.5; lay(r,0); }); M.orphan.forEach(o=>lay(o,1));
+  const leaves=M.nodes.filter(n=>n.col!==undefined), W=Math.max(640,X0+col*CW+(multi?150:20)), Y=n=>top+n.dep*LH, yT=top+(maxDepth+1)*LH+10;
   let s=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${yT+8*22+40}" style="min-width:${Math.max(320,col*76+100)}px;background:#fff" font-family="IBM Plex Sans,Arial,sans-serif">`;
   s+=`<text x="8" y="16" font-size="12" font-weight="700">Однолінійна схема · ${esc((S.proj&&S.proj.name)||"Щиток")} · ЩРН-${S.board.rails*12}</text>`;
   const lbl=(n,x,y)=>{ let a,b2,c="";

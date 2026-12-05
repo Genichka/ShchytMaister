@@ -86,16 +86,19 @@ function closeBoard(){ confirmLeave(()=>{ enterNoDoc(); toast("Щиток зак
 
 // ---- Майстер нового щитка і налаштування корпусу
 let WZ=null;
-const boardKind = b => b.inputs.length>1?(b.inputs[1].inv?"2inv":"2in"):b.inputs[0].terms.includes("L1")?"3ph":b.inputs[0].terms.length===1?"gnd":"1ph";
+const boardKind = b => b.inputs.length>2?"3src":b.inputs.length>1?(b.inputs[1].inv?"2inv":"2in"):b.inputs[0].terms.includes("L1")?"3ph":b.inputs[0].terms.length===1?"gnd":"1ph";
 const KINDS = [["1ph","1 фаза · 230 В","Квартира, дім, дача. Ввід L, N, PE."],["3ph","3 фази · 400 В","Будинок, майстерня, двигуни. Ввід L1, L2, L3, N, PE."],["2in","2 вводи · мережа + генератор","Резервне живлення через АВР. Ввід 1 — L, N, PE; ввід 2 — L, N."],
-  ["2inv","2 вводи · мережа + інвертор","Резерв від інвертора з АКБ через АВР. Ввід 1 — мережа L, N, PE; ввід 2 — вихід інвертора L, N."]];
+  ["2inv","2 вводи · мережа + інвертор","Резерв від інвертора з АКБ через АВР. Ввід 1 — мережа L, N, PE; ввід 2 — вихід інвертора L, N."],
+  ["3src","3 вводи · мережа + генератор + інвертор","Два АВР каскадом: мережа ↔ генератор, далі ↔ інвертор з АКБ. Ввід 1 — мережа L, N, PE; ввід 2 — генератор L, N; ввід 3 — вихід інвертора L, N."]];
+const hasInv = k => k==="2inv"||k==="3src";
 const INV_KW=[3,3.6,5,6,8], INV_KWH=[2.5,5,10,15];
-const kindTitle = w => w.kind==="2inv"?`2 вводи · мережа + інвертор ${fmt(w.ikw,w.ikw%1?1:0)} кВт, АКБ ${fmt(w.ikwh,w.ikwh%1?1:0)} кВт·год`:(KINDS.find(x=>x[0]===w.kind)||["","DC-бокс"])[1];
+const kindTitle = w => hasInv(w.kind)?`${w.kind==="3src"?"3 вводи · мережа + генератор":"2 вводи · мережа"} + інвертор ${fmt(w.ikw,w.ikw%1?1:0)} кВт, АКБ ${fmt(w.ikwh,w.ikwh%1?1:0)} кВт·год`:(KINDS.find(x=>x[0]===w.kind)||["","DC-бокс"])[1];
 function boardFor(w){ const cur=S.board;
   const keep = w.edit && cur.inputs.length>1 && boardKind(cur)===w.kind;
   const inputs = keep ? cur.inputs.map(i=>i.inv?Object.assign({},i,{inv:{kw:w.ikw,kwh:w.ikwh}}):i) : w.kind==="gnd"?cur.inputs : w.kind==="3ph"?[{id:"in",label:"Ввід 3~ 400 В",terms:["L1","L2","L3","N","PE"]}]
     : w.kind==="2in"?[{id:"in",label:"Ввід 1 · мережа",terms:["L","N","PE"]},{id:"in2",label:"Ввід 2 · генератор",terms:["L","N"]}]
-    : w.kind==="2inv"?[{id:"in",label:"Ввід 1 · мережа",terms:["L","N","PE"]},{id:"in2",label:"Ввід 2 · інвертор",terms:["L","N"],inv:{kw:w.ikw,kwh:w.ikwh}}] : [{id:"in",label:"Ввід",terms:["L","N","PE"]}];
+    : w.kind==="2inv"?[{id:"in",label:"Ввід 1 · мережа",terms:["L","N","PE"]},{id:"in2",label:"Ввід 2 · інвертор",terms:["L","N"],inv:{kw:w.ikw,kwh:w.ikwh}}]
+    : w.kind==="3src"?[{id:"in",label:"Ввід 1 · мережа",terms:["L","N","PE"]},{id:"in2",label:"Ввід 2 · генератор",terms:["L","N"]},{id:"in3",label:"Ввід 3 · інвертор",terms:["L","N"],inv:{kw:w.ikw,kwh:w.ikwh}}] : [{id:"in",label:"Ввід",terms:["L","N","PE"]}];
   return {rails:w.rails, inputs, xn:w.xn, xpe:w.xpe, xt:w.edit?cur.xt:[], tb:!!w.tb, noRcd:!!w.noRcd}; }
 function openWizard(edit){ const b=S.board;
   const iv=(b.inputs.find(i=>i.inv)||{}).inv||{kw:5,kwh:5};
@@ -110,9 +113,9 @@ function renderWizard(){ const w=WZ, ST=wzSteps(w), NM={0:"Назва",1:"Вві
     +`<p class="lbl2">Як будемо збирати?</p><button class="wz-opt" data-wg="1" aria-pressed="${!!w.guide}"><b>🧭 З помічником</b><span>Підказує кожен крок: що поставити на рейку, куди підключити перемички, як перевірити</span></button>`
     +`<button class="wz-opt" data-wg="0" aria-pressed="${!w.guide}"><b>✋ Самостійно</b><span>Модулі й перемички ставиш сам, без підказок; помічник можна ввімкнути пізніше в «Меню»</span></button>`;
   if(w.step===1) b=(w.kind==="gnd"?`<p class="hint">У цьому щитку лише контур заземлення (DC-бокс), тип вводу не змінюється.</p>`:`<p class="hint">Звідки живиться щиток?</p>`+KINDS.map(([k,t,d])=>`<button class="wz-opt" data-wk="${k}" aria-pressed="${w.kind===k}"><b>${t}</b><span>${d}</span></button>`).join("")
-    +(w.kind==="2inv"?`<div class="wz-inv"><div class="row"><span class="lbl">Інвертор</span>${INV_KW.map(v=>`<button class="chip mono" data-wikw="${v}" aria-pressed="${w.ikw===v}">${fmt(v,v%1?1:0)} кВт</button>`).join("")}</div>
+    +(hasInv(w.kind)?`<div class="wz-inv"><div class="row"><span class="lbl">Інвертор</span>${INV_KW.map(v=>`<button class="chip mono" data-wikw="${v}" aria-pressed="${w.ikw===v}">${fmt(v,v%1?1:0)} кВт</button>`).join("")}</div>
       <div class="row"><span class="lbl">АКБ</span>${INV_KWH.map(v=>`<button class="chip mono" data-wikwh="${v}" aria-pressed="${w.ikwh===v}">${fmt(v,v%1?1:0)} кВт·год</button>`).join("")}</div>
-      <p class="hint">Вихід інвертора заходить на ввід 2, АВР перемикає щиток на нього, коли зникає мережа. АКБ заряджається від мережі, поки вона є.</p></div>`:""));
+      <p class="hint">${w.kind==="3src"?"Перший АВР вибирає між мережею і генератором (пріоритет — мережа), другий переводить щиток на інвертор, коли немає ні мережі, ні генератора. Запустили генератор — щиток знову на ньому, а інвертор у резерві.":"Вихід інвертора заходить на ввід 2, АВР перемикає щиток на нього, коли зникає мережа. АКБ заряджається від мережі, поки вона є."}</p></div>`:""));
   if(w.step===2) b=`<p class="hint">Скільки DIN-рейок у корпусі? На кожній — 12 модулів.</p>`+[1,2,3,4].map(r=>`<button class="wz-opt" data-wr="${r}" aria-pressed="${w.rails===r}"><b>ЩРН-${r*12}</b><span>${r} рейк${r===1?"а":"и"} · ${r*12} модулів</span></button>`).join("");
   if(w.step===3) b=`<p class="hint">Скільки отворів на шинах? Кожна група займає по отвору на N і PE.</p>
     <div class="volt"><span class="lbl">Шина N</span><input type="range" id="wzXn" min="0" max="12" value="${w.xn}"><output class="mono" id="wzXnO">${w.xn}</output></div>
@@ -129,7 +132,7 @@ function wizardCreate(){ const w=WZ; tplStart(boardFor(w)); S.tpl="custom"; S.tp
 function wizardApply(){ const w=WZ, nb=boardFor(w);
   const lost=S.devices.filter(d=>(d.rail||0)>=w.rails); if(lost.length){ toast(`Спершу зніміть модулі з рейки ${w.rails+1}: ${lost.map(desig).join(", ")}`,"w"); return; }
   const keys=new Set(); for(const i of nb.inputs) for(const t of i.terms) keys.add(i.id+":"+t); for(let i=0;i<nb.xn;i++) keys.add("xn:"+i); for(let i=0;i<nb.xpe;i++) keys.add("xpe:"+i);
-  const boardKey=x=>/^(in2?|gnd|xn|xpe):/.test(x), drop=S.wires.filter(x=>[x.a,x.b].some(q=>boardKey(q)&&!keys.has(q)));
+  const boardKey=x=>/^(in[23]?|gnd|xn|xpe):/.test(x), drop=S.wires.filter(x=>[x.a,x.b].some(q=>boardKey(q)&&!keys.has(q)));
   const go=()=>{ S.wires=S.wires.filter(x=>!drop.includes(x)); if(!nb.tb) S.wires=S.wires.filter(x=>!/^tb:/.test(x.a)&&!/^tb:/.test(x.b)); Object.assign(S.board,{rails:nb.rails,inputs:nb.inputs,xn:nb.xn,xpe:nb.xpe,tb:nb.tb,noRcd:nb.noRcd});
     const src={}; for(const i of nb.inputs) src[i.id]=S.src[i.id]||{on:false,U:230,lost:{}}; S.src=src; if(S.comb&&(S.comb.rail||0)>=nb.rails) S.comb=null;
     if(S.proj) S.proj.name=w.name; closeDlg(); GEO=null; commit(); renderProjBtn(); toast("Корпус і ввід змінено","ok"); };
@@ -167,7 +170,7 @@ function surgeAll(){ const f=build({ideal:true}), pe=S.board.inputs.find(i=>i.te
     else { logp("e","Імпульс з мережі пройшов у щиток: немає справного УЗІП AC між фазою, N і PE — техніка під загрозою"); toast("Імпульс пройшов у щиток без УЗІП","e"); } }
   if(S.field.some(x=>x.type==="pv")&&S.field.some(x=>x.type==="invpv")) surge(); }
 function autoControls(){ const c=[], b=S.board;
-  for(const i of b.inputs) if(i.terms.some(t=>/^L/.test(t))){ c.push({type:"src",id:i.id,label:i.inv?"Інвертор (ввід 2)":i.label,noU:i.id==="in2"});
+  for(const i of b.inputs) if(i.terms.some(t=>/^L/.test(t))){ c.push({type:"src",id:i.id,label:i.inv?`Інвертор (ввід ${b.inputs.indexOf(i)+1})`:i.label,noU:i.id!=="in"});
     if(i.inv) c.push(invSocCtl(i.id)); }
   if(b.inputs.some(i=>i.terms.includes("L1"))){ const s=()=>S.src.in;
     c.push({type:"toggle",label:"Обрив фази L3",get:()=>!!(s().lost||{}).L3,set:v=>{ (s().lost||(s().lost={})).L3=v; }});
