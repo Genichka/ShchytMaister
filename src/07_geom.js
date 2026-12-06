@@ -1,11 +1,15 @@
 /* ===== Геометрія щитка, трасування перемичок, малювання ===== */
 const G = { W:840, X0:96, MW:54, INY:36 };
-const devTop = r => 208 + r*380, devBot = r => devTop(r)+240;
-const busY = () => devBot(S.board.rails-1)+118, tbY = () => busY()+70, enclB = () => (S.board.tb&&groupsOf().length?tbY()+44:busY()+36), panelH = () => enclB()+10;
+// CHX[c] — додаткова висота каналу c (0 — над рейкою 1, c — між рейками c і c+1, R — під останньою рейкою), щоб перемички
+// йшли з відступом одна від одної; рахує fitChannels() перед кожним малюванням
+let CHX=[]; const chx = c => CHX[c]||0, chxSum = () => CHX.reduce((a,v)=>a+(v||0),0);
+const devTop = r => { let y=208+r*380; for(let c=0;c<=r;c++) y+=chx(c); return y; }, devBot = r => devTop(r)+240;
+const busY = () => devBot(S.board.rails-1)+118+chx(S.board.rails), tbY = () => busY()+70, enclB = () => (S.board.tb&&groupsOf().length?tbY()+44:busY()+36), panelH = () => enclB()+10;
 const fieldY = () => panelH()+34;
 function fieldLayout(){ const out=[]; let x=24, row=0; for(const f of S.field){ const w=FT[f.type].fw; if(x+w>824&&x>24){ x=24; row++; } out.push({f,x,y:fieldY()+row*170}); x+=w+14; } return {items:out, rows:out.length?row+1:0}; }
 const totalH = () => S.field.length ? fieldY()+fieldLayout().rows*170 : panelH();
-let LSP={}, SSP={L:7,R:7};
+let LSP={}, SSP={L:7,R:7}, LANEN={};
+const LANE_SP = 12;   // відстань між паралельними перемичками в каналі, px (товщина перемички з обводкою — до 9,5 px)
 const laneY = (c,s,i) => { const sp=LSP[c+s]||7; return s==="l" ? devTop(c)-20-sp*i : devBot(c-1)+20+sp*i; };
 const sideX = (side,i) => side==="L" ? 86-(SSP.L||7)*i : 754+(SSP.R||7)*i;
 const SW = {1.5:3,2.5:3.6,4:4.3,6:5,10:6,16:7,25:7.6,35:8.2,50:9};
@@ -55,12 +59,12 @@ function route(){
   items.sort((p,q)=>p.span-q.span);
   for(const it of items){ if(!it.cross) it.lane=take(it.A.c+it.set,it.A.x,it.B.x);
     else { const sx=sideX(it.side,3); it.la=take(it.A.c+it.A.s,it.A.x,sx); it.lb=take(it.B.c+it.B.s,it.B.x,sx); } }
-  for(const side of ["L","R"]){ const cs=items.filter(i=>i.cross&&i.side===side).sort((p,q)=>(p.la+p.lb)-(q.la+q.lb)); cs.forEach((it,i)=>it.ls=i); SSP[side]=Math.max(2.2,Math.min(7,60/Math.max(1,cs.length-0.5))); }
-  LSP={}; const R=S.board.rails, n=key=>(lanes[key]||[]).length;
+  for(const side of ["L","R"]){ const cs=items.filter(i=>i.cross&&i.side===side).sort((p,q)=>(p.la+p.lb)-(q.la+q.lb)); cs.forEach((it,i)=>it.ls=i); SSP[side]=Math.max(2.2,Math.min(11,58/Math.max(1,cs.length-0.5))); }
+  LSP={}; const R=S.board.rails, n=key=>(lanes[key]||[]).length; LANEN={}; for(const key of Object.keys(lanes)) LANEN[key]=n(key);
   for(const key of Object.keys(lanes)){ const c=parseInt(key), st=key.slice(-1); let avail;
     if(st==="l"&&c===0) avail=devTop(0)-20-92; else if(st==="u"&&c===R) avail=busY()-30-(devBot(R-1)+20);
     else avail=(devTop(c)-devBot(c-1)-40)*n(key)/Math.max(1,n(c+"u")+n(c+"l"));
-    LSP[key]=Math.max(2.5,Math.min(7,avail/Math.max(1,n(key)-0.5))); }
+    LSP[key]=Math.max(2.5,Math.min(LANE_SP,avail/Math.max(1,n(key)-0.5))); }
   const out={};
   for(const it of items){ const {A,B}=it;
     const w=it.w;
@@ -71,6 +75,12 @@ function route(){
     if(A.stub!==undefined) out[w.id].unshift([A.stub,A.y]); if(B.stub!==undefined) out[w.id].push([B.stub,B.y]); }   // sw — траса намальована від кінця b до a
   return out;
 }
+// Канали між рейками ростуть настільки, щоб паралельні перемички йшли з відступом LANE_SP (не більше +200 px на канал)
+function fitChannels(){ CHX=[]; if(!S.wires.length) return; route(); const R=S.board.rails, n=k=>LANEN[k]||0, ch=[];
+  ch[0]=LANE_SP*(n("0l")-0.5)-(devTop(0)-20-92);
+  for(let c=1;c<R;c++) ch[c]=LANE_SP*(n(c+"u")+n(c+"l"))-(devTop(c)-devBot(c-1)-40);
+  ch[R]=LANE_SP*(n(R+"u")-0.5)-(busY()-30-(devBot(R-1)+20));
+  CHX=ch.map(v=>Math.max(0,Math.min(200,Math.ceil(v||0)))); }
 function rpath(pts,r=7){
   const p=pts.filter((q,i)=>i===0||q[0]!==pts[i-1][0]||q[1]!==pts[i-1][1]); let d="M"+p[0][0]+" "+p[0][1];
   for(let i=1;i<p.length-1;i++){ const [x0,y0]=p[i-1],[x1,y1]=p[i],[x2,y2]=p[i+1];
@@ -124,13 +134,13 @@ function renderEmpty(){ const svg=$("svg"); svg.setAttribute("viewBox","0 0 600 
   s+=`<text x="300" y="52" text-anchor="middle" font-size="30" font-weight="600" fill="var(--muted)">Немає відкритого щитка</text><text x="300" y="90" text-anchor="middle" font-size="17" fill="var(--muted)">Складіть власний щиток з нуля або відкрийте приклад</text>`;
   svg.innerHTML=s; }
 function render(){ if(S.noDoc){ renderEmpty(); return; } 
-  geoCache(); const R=S.sim||{liveW:new Set()}, svg=$("svg"), H=totalH(), B=busY(), b=S.board, inx=GEO.inx; let s="";
+  geoCache(); fitChannels(); const R=S.sim||{liveW:new Set()}, svg=$("svg"), H=totalH(), B=busY(), b=S.board, inx=GEO.inx; let s="";
   svg.setAttribute("viewBox",`-56 0 952 ${H+36}`);   // поля з боків і знизу — під розмірні лінії
   s+=`<rect class="encl" x="14" y="70" width="812" height="${enclB()-70}" rx="10"/><rect class="encl-in" x="26" y="82" width="788" height="${enclB()-94}" rx="6"/>`;
   { const eb=enclB(), mm=px=>Math.round(px/G.MW*17.5), ex=-24, ey=eb+24;   // розміри корпуса: модуль DIN 17,5 мм = ширина слота на схемі
     s+=`<g class="dim"><path d="M14 70H${ex-6}M14 ${eb}H${ex-6}M${ex} 70V${eb}M${ex-4} 76L${ex} 70L${ex+4} 76M${ex-4} ${eb-6}L${ex} ${eb}L${ex+4} ${eb-6}`+
       `M14 ${eb}V${ey+6}M826 ${eb}V${ey+6}M14 ${ey}H826M20 ${ey-4}L14 ${ey}L20 ${ey+4}M820 ${ey-4}L826 ${ey}L820 ${ey+4}"/></g>`+
-      `<text class="dim-t" x="420" y="${ey-6}">≈ ${mm(812)} мм</text><text class="dim-t" x="${ex-8}" y="${(70+eb)/2}" transform="rotate(-90 ${ex-8} ${(70+eb)/2})">≈ ${mm(eb-70)} мм</text>`; }
+      `<text class="dim-t" x="420" y="${ey-6}">≈ ${mm(812)} мм</text><text class="dim-t" x="${ex-8}" y="${(70+eb)/2}" transform="rotate(-90 ${ex-8} ${(70+eb)/2})">≈ ${mm(eb-70-chxSum())} мм</text>`; }   // розмір корпуса — без запасу на відступи перемичок
   for(const [cx,cy] of [[44,100],[796,100],[44,enclB()-30],[796,enclB()-30]]) s+=`<circle cx="${cx}" cy="${cy}" r="6" fill="none" stroke="var(--muted)" stroke-width="1.5"/>`;
   for(let r=0;r<b.rails;r++) s+=`<rect class="rail" x="40" y="${devTop(r)+64}" width="760" height="46" rx="2" opacity=".55"/><rect class="rail" x="40" y="${devTop(r)+74}" width="760" height="26" opacity=".9"/>`;
   const used=S.devices.reduce((a,d)=>a+T[d.type].w,0);
